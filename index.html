@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Sobrevivência - Fase 1</title>
+<style>
+  body { margin:0; overflow:hidden; touch-action:none; font-family:monospace; }
+  canvas { display:block; }
+  #hud {
+    position:fixed; top:10px; left:10px; color:#fff;
+    text-shadow:1px 1px 2px #000; font-size:14px; pointer-events:none;
+    z-index:10;
+  }
+  #joystick {
+    position:fixed; left:30px; bottom:30px; width:120px; height:120px;
+    border-radius:50%; background:rgba(255,255,255,0.15);
+    border:2px solid rgba(255,255,255,0.5);
+    pointer-events:none; z-index:20;
+  }
+  #knob {
+    position:absolute; width:50px; height:50px; border-radius:50%;
+    background:rgba(255,255,255,0.6);
+    left:35px; top:35px; pointer-events:none;
+  }
+  #interactBtn {
+    position:fixed; right:30px; bottom:40px; width:80px; height:80px;
+    border-radius:50%; background:rgba(100,200,100,0.5);
+    border:2px solid rgba(255,255,255,0.7);
+    color:#fff; font-size:12px; text-align:center; line-height:80px;
+    touch-action:manipulation; z-index:20; user-select:none;
+  }
+  #msg {
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+    color:#ff0; font-size:20px; text-shadow:1px 1px 3px #000;
+    pointer-events:none; z-index:30; opacity:0; transition:opacity 0.3s;
+  }
+</style>
+</head>
+<body>
+<div id="hud">Pedras: <span id="rockCount">0</span> | WASD mover | Mouse olhar | E coletar</div>
+<div id="joystick"><div id="knob"></div></div>
+<div id="interactBtn">COLETAR</div>
+<div id="msg"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ===== CENA =====
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87CEEB);
+scene.fog = new THREE.Fog(0x87CEEB, 30, 80);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 200);
+camera.position.set(0, 1.7, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+// ===== LUZ =====
+const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+sun.position.set(20, 40, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -30; sun.shadow.camera.right = 30;
+sun.shadow.camera.top = 30; sun.shadow.camera.bottom = -30;
+scene.add(sun);
+scene.add(new THREE.AmbientLight(0x404060, 1.2));
+
+// ===== TERRENO =====
+const groundGeo = new THREE.PlaneGeometry(80, 80, 40, 40);
+const pos = groundGeo.attributes.position;
+for (let i = 0; i < pos.count; i++) {
+  const x = pos.getX(i), y = pos.getY(i);
+  pos.setZ(i, Math.sin(x*0.3)*0.8 + Math.cos(y*0.25)*0.6);
+}
+groundGeo.computeVertexNormals();
+const groundMat = new THREE.MeshStandardMaterial({ color: 0x3a7d3a, roughness: 1 });
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.rotation.x = -Math.PI/2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ===== ÁRVORES (simples) =====
+function makeTree(x, z) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.2, 0.3, 2.5, 6),
+    new THREE.MeshStandardMaterial({ color: 0x5c3a1e })
+  );
+  trunk.position.y = 1.25; trunk.castShadow = true;
+  const leaves = new THREE.Mesh(
+    new THREE.ConeGeometry(1.2, 2.5, 6),
+    new THREE.MeshStandardMaterial({ color: 0x2d6b2d })
+  );
+  leaves.position.y = 3.2; leaves.castShadow = true;
+  g.add(trunk, leaves);
+  g.position.set(x, 0, z);
+  return g;
+}
+for (let i = 0; i < 25; i++) {
+  scene.add(makeTree((Math.random()-0.5)*60, (Math.random()-0.5)*60));
+}
+
+// ===== PEDRAS COLETÁVEIS =====
+const rocks = [];
+const rockGeo = new THREE.DodecahedronGeometry(0.35, 0);
+const rockMat = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.9 });
+for (let i = 0; i < 15; i++) {
+  const rock = new THREE.Mesh(rockGeo, rockMat);
+  rock.position.set((Math.random()-0.5)*50, 0.35, (Math.random()-0.5)*50);
+  rock.castShadow = true;
+  rock.userData.isRock = true;
+  scene.add(rock);
+  rocks.push(rock);
+}
+
+// ===== ESTADO DO JOGADOR =====
+let yaw = 0, pitch = 0;
+let rocksCollected = 0;
+const move = { forward: 0, right: 0 };
+const keys = {};
+let touchLook = null; // { id, lastX, lastY }
+let joystickTouch = null; // { id, startX, startY }
+
+// ===== INPUT: TECLADO =====
+addEventListener('keydown', e => { keys[e.code] = true; });
+addEventListener('keyup', e => { keys[e.code] = false; });
+
+// ===== INPUT: MOUSE (PC) =====
+renderer.domElement.addEventListener('click', () => {
+  if (document.pointerLockElement !== renderer.domElement) {
+    renderer.domElement.requestPointerLock();
+  }
+});
+addEventListener('mousemove', e => {
+  if (document.pointerLockElement === renderer.domElement) {
+    yaw -= e.movementX * 0.002;
+    pitch -= e.movementY * 0.002;
+    pitch = Math.max(-1.2, Math.min(1.2, pitch));
+  }
+});
+
+// ===== INPUT: TOQUE (MOBILE) =====
+const joyEl = document.getElementById('joystick');
+const knobEl = document.getElementById('knob');
+const interactBtn = document.getElementById('interactBtn');
+
+function updateJoystick(clientX, clientY) {
+  const rect = joyEl.getBoundingClientRect();
+  const cx = rect.left + rect.width/2;
+  const cy = rect.top + rect.height/2;
+  let dx = clientX - cx, dy = clientY - cy;
+  const maxR = rect.width/2 - 25;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR) { dx *= maxR/dist; dy *= maxR/dist; }
+  knobEl.style.left = (35 + dx) + 'px';
+  knobEl.style.top = (35 + dy) + 'px';
+  move.right = dx / maxR;
+  move.forward = -dy / maxR;
+}
+function resetJoystick() {
+  knobEl.style.left = '35px'; knobEl.style.top = '35px';
+  move.right = 0; move.forward = 0;
+  joystickTouch = null;
+}
+
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse') return;
+  // Verifica se tocou na área do joystick
+  const rect = joyEl.getBoundingClientRect();
+  if (e.clientX >= rect.left && e.clientX <= rect.right &&
+      e.clientY >= rect.top && e.clientY <= rect.bottom) {
+    joystickTouch = { id: e.pointerId };
+    updateJoystick(e.clientX, e.clientY);
+    renderer.domElement.setPointerCapture(e.pointerId);
+  } else if (touchLook === null) {
+    touchLook = { id: e.pointerId, lastX: e.clientX, lastY: e.clientY };
+    renderer.domElement.setPointerCapture(e.pointerId);
+  }
+});
+
+renderer.domElement.addEventListener('pointermove', e => {
+  if (e.pointerId === joystickTouch?.id) {
+    updateJoystick(e.clientX, e.clientY);
+  } else if (e.pointerId === touchLook?.id) {
+    const dx = e.clientX - touchLook.lastX;
+    const dy = e.clientY - touchLook.lastY;
+    yaw -= dx * 0.005;
+    pitch -= dy * 0.005;
+    pitch = Math.max(-1.2, Math.min(1.2, pitch));
+    touchLook.lastX = e.clientX;
+    touchLook.lastY = e.clientY;
+  }
+});
+
+renderer.domElement.addEventListener('pointerup', e => {
+  if (e.pointerId === joystickTouch?.id) resetJoystick();
+  if (e.pointerId === touchLook?.id) touchLook = null;
+});
+renderer.domElement.addEventListener('pointercancel', e => {
+  if (e.pointerId === joystickTouch?.id) resetJoystick();
+  if (e.pointerId === touchLook?.id) touchLook = null;
+});
+
+// ===== INTERAÇÃO: COLETAR =====
+function tryCollect() {
+  const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const playerPos = camera.position.clone();
+  let closest = null, closestDist = 3;
+  for (const rock of rocks) {
+    if (!rock.visible) continue;
+    const d = rock.position.distanceTo(playerPos);
+    if (d < closestDist) {
+      const dir = rock.position.clone().sub(playerPos).normalize();
+      if (dir.dot(forward) > 0.3) { closest = rock; closestDist = d; }
+    }
+  }
+  if (closest) {
+    closest.visible = false;
+    rocksCollected++;
+    document.getElementById('rockCount').textContent = rocksCollected;
+    showMsg('+1 Pedra');
+  }
+}
+interactBtn.addEventListener('pointerdown', e => { e.preventDefault(); tryCollect(); });
+addEventListener('keydown', e => { if (e.code === 'KeyE') tryCollect(); });
+
+function showMsg(text) {
+  const el = document.getElementById('msg');
+  el.textContent = text;
+  el.style.opacity = 1;
+  setTimeout(() => el.style.opacity = 0, 800);
+}
+
+// ===== LOOP =====
+const clock = new THREE.Clock();
+const speed = 4.5;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.1);
+
+  // Movimento PC
+  let f = move.forward, r = move.right;
+  if (keys['KeyW']) f += 1;
+  if (keys['KeyS']) f -= 1;
+  if (keys['KeyD']) r += 1;
+  if (keys['KeyA']) r -= 1;
+  f = Math.max(-1, Math.min(1, f));
+  r = Math.max(-1, Math.min(1, r));
+
+  // Direções no mundo
+  const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+  const vel = forward.multiplyScalar(f * speed * dt)
+    .add(right.multiplyScalar(r * speed * dt));
+  camera.position.add(vel);
+  camera.position.y = 1.7; // chão plano simplificado
+
+  // Aplicar rotação
+  camera.rotation.order = 'YXZ';
+  camera.rotation.y = yaw;
+  camera.rotation.x = pitch;
+
+  renderer.render(scene, camera);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+animate();
+</script>
+</body>
+</html>
