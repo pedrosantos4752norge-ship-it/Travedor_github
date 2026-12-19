@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Sobrevivência - Fase 2</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; overflow:hidden; touch-action:none; font-family:monospace; user-select:none; }
+  canvas { display:block; }
+
+  #stats {
+    position:fixed; top:8px; left:8px; z-index:10; width:200px;
+    pointer-events:none;
+  }
+  .bar {
+    height:14px; background:rgba(0,0,0,0.5); border:1px solid #fff;
+    border-radius:7px; margin-bottom:4px; overflow:hidden; position:relative;
+  }
+  .bar > div { height:100%; transition:width 0.2s; }
+  .bar > span {
+    position:absolute; top:0; left:6px; font-size:10px; color:#fff;
+    line-height:14px; text-shadow:1px 1px 1px #000;
+  }
+  #healthFill { background:#e33; }
+  #hungerFill { background:#e90; }
+  #thirstFill { background:#39f; }
+  #energyFill { background:#9e9; }
+
+  #hud {
+    position:fixed; top:8px; right:8px; color:#fff; font-size:12px;
+    text-shadow:1px 1px 2px #000; text-align:right; z-index:10;
+    pointer-events:none;
+  }
+
+  #joystick {
+    position:fixed; left:20px; bottom:20px; width:130px; height:130px;
+    border-radius:50%; background:rgba(255,255,255,0.15);
+    border:2px solid rgba(255,255,255,0.5);
+    pointer-events:none; z-index:20;
+  }
+  #knob {
+    position:absolute; width:55px; height:55px; border-radius:50%;
+    background:rgba(255,255,255,0.6);
+    left:37px; top:37px; pointer-events:none;
+  }
+
+  .actionBtn {
+    position:fixed; border-radius:50%; color:#fff; font-size:11px;
+    text-align:center; touch-action:manipulation; z-index:20;
+    border:2px solid rgba(255,255,255,0.7); background:rgba(0,0,0,0.4);
+    display:flex; align-items:center; justify-content:center;
+    font-weight:bold;
+  }
+  #interactBtn { right:20px; bottom:110px; width:80px; height:80px; background:rgba(60,180,60,0.5); }
+  #runBtn { right:110px; bottom:30px; width:65px; height:65px; background:rgba(180,140,60,0.5); }
+  #invBtn { right:20px; bottom:30px; width:65px; height:65px; background:rgba(90,120,180,0.5); }
+
+  #invPanel {
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+    width:min(90vw, 420px); max-height:80vh; overflow-y:auto;
+    background:rgba(20,20,25,0.95); border:2px solid #888; border-radius:8px;
+    color:#fff; padding:12px; z-index:40; display:none; font-size:13px;
+  }
+  #invPanel h3 { margin:0 0 8px; font-size:14px; color:#ffd; }
+  .invItem { display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px solid #444; }
+  .recipe {
+    padding:6px; margin:4px 0; border:1px solid #555; border-radius:4px;
+    cursor:pointer; background:rgba(60,60,80,0.4);
+  }
+  .recipe:hover { background:rgba(90,90,120,0.6); }
+  .recipe.disabled { opacity:0.4; cursor:not-allowed; }
+  .recipe small { color:#aaa; }
+  #closeInv {
+    margin-top:10px; padding:6px 12px; background:#666; color:#fff;
+    border:none; border-radius:4px; cursor:pointer; width:100%;
+  }
+
+  #msg {
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+    color:#ff0; font-size:20px; text-shadow:1px 1px 3px #000;
+    pointer-events:none; z-index:50; opacity:0; transition:opacity 0.3s;
+    text-align:center;
+  }
+
+  #hint {
+    position:fixed; bottom:170px; left:50%; transform:translateX(-50%);
+    color:#fff; font-size:12px; text-shadow:1px 1px 2px #000;
+    background:rgba(0,0,0,0.4); padding:4px 10px; border-radius:12px;
+    z-index:15; pointer-events:none; opacity:0; transition:opacity 0.3s;
+  }
+</style>
+</head>
+<body>
+<div id="stats">
+  <div class="bar"><div id="healthFill" style="width:100%"></div><span>❤ Vida</span></div>
+  <div class="bar"><div id="hungerFill" style="width:100%"></div><span>🍖 Fome</span></div>
+  <div class="bar"><div id="thirstFill" style="width:100%"></div><span>💧 Sede</span></div>
+  <div class="bar"><div id="energyFill" style="width:100%"></div><span>⚡ Energia</span></div>
+</div>
+<div id="hud"></div>
+
+<div id="joystick"><div id="knob"></div></div>
+<div id="interactBtn" class="actionBtn">COLETAR</div>
+<div id="runBtn" class="actionBtn">CORRER</div>
+<div id="invBtn" class="actionBtn">INVENT.</div>
+<div id="hint"></div>
+<div id="msg"></div>
+
+<div id="invPanel">
+  <h3>🎒 Inventário</h3>
+  <div id="invList"></div>
+  <h3 style="margin-top:12px;">🔨 Construir</h3>
+  <div id="recipeList"></div>
+  <button id="closeInv">Fechar</button>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ===== CENA =====
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87CEEB);
+scene.fog = new THREE.Fog(0x87CEEB, 30, 80);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 200);
+camera.position.set(0, 1.7, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+// ===== LUZ =====
+const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+sun.position.set(20, 40, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -30; sun.shadow.camera.right = 30;
+sun.shadow.camera.top = 30; sun.shadow.camera.bottom = -30;
+scene.add(sun);
+scene.add(new THREE.AmbientLight(0x404060, 1.2));
+
+// ===== TERRENO =====
+const groundGeo = new THREE.PlaneGeometry(100, 100, 50, 50);
+const pos = groundGeo.attributes.position;
+for (let i = 0; i < pos.count; i++) {
+  const x = pos.getX(i), y = pos.getY(i);
+  pos.setZ(i, Math.sin(x*0.3)*0.8 + Math.cos(y*0.25)*0.6);
+}
+groundGeo.computeVertexNormals();
+const ground = new THREE.Mesh(groundGeo,
+  new THREE.MeshStandardMaterial({ color: 0x3a7d3a, roughness: 1 }));
+ground.rotation.x = -Math.PI/2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ===== LAGO =====
+const lake = new THREE.Mesh(
+  new THREE.CircleGeometry(8, 32),
+  new THREE.MeshStandardMaterial({ color: 0x2277cc, roughness: 0.2, metalness: 0.3 })
+);
+lake.rotation.x = -Math.PI/2;
+lake.position.set(25, 0.05, -15);
+scene.add(lake);
+const lakePos = new THREE.Vector3(25, 0, -15);
+
+// ===== ÁRVORES =====
+const trees = [];
+function makeTree(x, z) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.2, 0.3, 2.5, 6),
+    new THREE.MeshStandardMaterial({ color: 0x5c3a1e })
+  );
+  trunk.position.y = 1.25; trunk.castShadow = true;
+  const leaves = new THREE.Mesh(
+    new THREE.ConeGeometry(1.2, 2.5, 6),
+    new THREE.MeshStandardMaterial({ color: 0x2d6b2d })
+  );
+  leaves.position.y = 3.2; leaves.castShadow = true;
+  g.add(trunk, leaves);
+  g.position.set(x, 0, z);
+  g.userData.isTree = true;
+  g.userData.chopped = 0;
+  return g;
+}
+for (let i = 0; i < 30; i++) {
+  const t = makeTree((Math.random()-0.5)*80, (Math.random()-0.5)*80);
+  scene.add(t); trees.push(t);
+}
+
+// ===== PEDRAS =====
+const rocks = [];
+const rockGeo = new THREE.DodecahedronGeometry(0.35, 0);
+const rockMat = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.9 });
+for (let i = 0; i < 20; i++) {
+  const rock = new THREE.Mesh(rockGeo, rockMat);
+  rock.position.set((Math.random()-0.5)*70, 0.35, (Math.random()-0.5)*70);
+  rock.castShadow = true;
+  scene.add(rock); rocks.push(rock);
+}
+
+// ===== ARBUSTOS DE FRUTA =====
+const bushes = [];
+const bushGeo = new THREE.SphereGeometry(0.6, 8, 6);
+const bushMat = new THREE.MeshStandardMaterial({ color: 0x2d5a2d });
+const fruitGeo = new THREE.SphereGeometry(0.12, 6, 4);
+const fruitMat = new THREE.MeshStandardMaterial({ color: 0xdd2222 });
+for (let i = 0; i < 15; i++) {
+  const g = new THREE.Group();
+  const bush = new THREE.Mesh(bushGeo, bushMat);
+  bush.position.y = 0.6; bush.castShadow = true;
+  const f1 = new THREE.Mesh(fruitGeo, fruitMat);
+  f1.position.set(0.3, 0.9, 0.2);
+  const f2 = new THREE.Mesh(fruitGeo, fruitMat);
+  f2.position.set(-0.25, 1.0, -0.2);
+  g.add(bush, f1, f2);
+  g.position.set((Math.random()-0.5)*70, 0, (Math.random()-0.5)*70);
+  g.userData.hasFruit = true;
+  scene.add(g); bushes.push(g);
+}
+
+// ===== ESTADO =====
+let yaw = 0, pitch = 0;
+const move = { forward: 0, right: 0 };
+const keys = {};
+let touchLook = null;
+let joystickTouch = null;
+let isRunning = false;
+
+// Status do jogador
+const player = {
+  health: 100, hunger: 100, thirst: 100, energy: 100,
+  inventory: { wood: 0, stone: 0, fruit: 0, water: 0 },
+  hasAxe: false,
+  campfires: []
+};
+
+// ===== UI: BARRAS =====
+function updateStats() {
+  document.getElementById('healthFill').style.width = player.health + '%';
+  document.getElementById('hungerFill').style.width = player.hunger + '%';
+  document.getElementById('thirstFill').style.width = player.thirst + '%';
+  document.getElementById('energyFill').style.width = player.energy + '%';
+  document.getElementById('hud').innerHTML =
+    `🪵 Madeira: ${player.inventory.wood}<br>` +
+    `🪨 Pedra: ${player.inventory.stone}<br>` +
+    `🍎 Fruta: ${player.inventory.fruit}<br>` +
+    `💧 Água: ${player.inventory.water}`;
+}
+
+// ===== INVENTÁRIO / CRAFTING =====
+const recipes = [
+  { id: 'axe', name: 'Machado de Pedra', desc: 'Coleta madeira mais rápido',
+    cost: { wood: 2, stone: 1 } },
+  { id: 'campfire', name: 'Fogueira', desc: 'Restaura energia perto',
+    cost: { wood: 3, stone: 2 } },
+  { id: 'canteen', name: 'Cantil', desc: 'Armazena água (use para beber)',
+    cost: { stone: 1, wood: 1 } }
+];
+
+function openInventory() {
+  document.getElementById('invPanel').style.display = 'block';
+  const list = document.getElementById('invList');
+  const items = [
+    ['🪵 Madeira', player.inventory.wood],
+    ['🪨 Pedra', player.inventory.stone],
+    ['🍎 Fruta', player.inventory.fruit],
+    ['💧 Água', player.inventory.water]
+  ];
+  list.innerHTML = items.map(([n, c]) =>
+    `<div class="invItem"><span>${n}</span><span>${c}</span></div>`).join('');
+
+  const rlist = document.getElementById('recipeList');
+  rlist.innerHTML = '';
+  for (const r of recipes) {
+    const can = Object.entries(r.cost).every(
+      ([k, v]) => player.inventory[k] >= v);
+    const owned = (r.id === 'axe' && player.hasAxe) ||
+                  (r.id === 'campfire' && player.campfires.length > 0) ||
+                  (r.id === 'canteen' && player.hasCanteen);
+    const div = document.createElement('div');
+    div.className = 'recipe' + ((!can || owned) ? ' disabled' : '');
+    const costStr = Object.entries(r.cost)
+      .map(([k, v]) => `${v} ${k}`).join(', ');
+    div.innerHTML = `<strong>${r.name}</strong> ${owned?'✅':''}<br>
+      <small>${r.desc}</small><br>
+      <small>Custo: ${costStr}</small>`;
+    if (can && !owned) div.onclick = () => craft(r);
+    rlist.appendChild(div);
+  }
+}
+
+function craft(recipe) {
+  for (const [k, v] of Object.entries(recipe.cost)) {
+    if (player.inventory[k] < v) return;
+  }
+  for (const [k, v] of Object.entries(recipe.cost)) {
+    player.inventory[k] -= v;
+  }
+  if (recipe.id === 'axe') {
+    player.hasAxe = true; showMsg('Machado criado!');
+  } else if (recipe.id === 'campfire') {
+    spawnCampfire(); showMsg('Fogueira acesa!');
+  } else if (recipe.id === 'canteen') {
+    player.hasCanteen = true; showMsg('Cantil criado!');
+  }
+  updateStats(); openInventory();
+}
+
+function spawnCampfire() {
+  const fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const p = camera.position.clone().add(fwd.multiplyScalar(2));
+  p.y = 0.2;
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.4, 0.5, 0.2, 8),
+    new THREE.MeshStandardMaterial({ color: 0x333333 })
+  );
+  base.position.y = 0.1;
+  const fire = new THREE.Mesh(
+    new THREE.ConeGeometry(0.3, 0.6, 6),
+    new THREE.MeshStandardMaterial({ color: 0xff6600, emissive: 0xff4400, emissiveIntensity: 1.5 })
+  );
+  fire.position.y = 0.45;
+  const light = new THREE.PointLight(0xff7700, 2, 8);
+  light.position.y = 0.6;
+  g.add(base, fire, light);
+  g.position.copy(p);
+  scene.add(g);
+  player.campfires.push(g);
+}
+
+document.getElementById('invBtn').addEventListener('pointerdown', e => {
+  e.preventDefault(); openInventory();
+});
+document.getElementById('closeInv').addEventListener('click', () => {
+  document.getElementById('invPanel').style.display = 'none';
+});
+
+// ===== COLETA =====
+function tryCollect() {
+  const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const playerPos = camera.position.clone();
+
+  // 1. Tenta coletar água se estiver perto do lago
+  if (playerPos.distanceTo(lakePos) < 12) {
+    player.inventory.water++; showMsg('+1 Água'); updateStats(); return;
+  }
+
+  // 2. Procura algo próximo na direção da visão
+  let best = null, bestDist = 3.5, bestType = null;
+
+  for (const rock of rocks) {
+    if (!rock.visible) continue;
+    const d = rock.position.distanceTo(playerPos);
+    if (d < bestDist) {
+      const dir = rock.position.clone().sub(playerPos).normalize();
+      if (dir.dot(forward) > 0.3) { best = rock; bestDist = d; bestType = 'rock'; }
+    }
+  }
+  for (const tree of trees) {
+    const d = tree.position.distanceTo(playerPos);
+    if (d < bestDist && tree.userData.chopped < 3) {
+      const dir = tree.position.clone().sub(playerPos).normalize();
+      if (dir.dot(forward) > 0.3) { best = tree; bestDist = d; bestType = 'tree'; }
+    }
+  }
+  for (const bush of bushes) {
+    if (!bush.userData.hasFruit) continue;
+    const d = bush.position.distanceTo(playerPos);
+    if (d < bestDist) {
+      const dir = bush.position.clone().sub(playerPos).normalize();
+      if (dir.dot(forward) > 0.3) { best = bush; bestDist = d; bestType = 'bush'; }
+    }
+  }
+
+  if (bestType === 'rock') {
+    best.visible = false;
+    player.inventory.stone++;
+    showMsg('+1 Pedra');
+  } else if (bestType === 'tree') {
+    best.userData.chopped++;
+    const amount = player.hasAxe ? 2 : 1;
+    player.inventory.wood += amount;
+    showMsg(`+${amount} Madeira` + (best.userData.chopped >= 3 ? ' (árvore esgotada)' : ''));
+    if (best.userData.chopped >= 3) {
+      best.children.forEach(c => c.visible = false);
+    }
+  } else if (bestType === 'bush') {
+    best.userData.hasFruit = false;
+    best.children[1].visible = false;
+    best.children[2].visible = false;
+    player.inventory.fruit++;
+    showMsg('+1 Fruta');
+  } else {
+    showMsg('Nada para coletar');
+  }
+  updateStats();
+}
+
+// ===== USAR / COMER / BEBER =====
+function eatFruit() {
+  if (player.inventory.fruit <= 0) return;
+  player.inventory.fruit--;
+  player.hunger = Math.min(100, player.hunger + 25);
+  showMsg('🍎 Comeu fruta (+25 fome)');
+  updateStats();
+}
+function drinkWater() {
+  if (player.inventory.water <= 0) return;
+  player.inventory.water--;
+  player.thirst = Math.min(100, player.thirst + 30);
+  showMsg('💧 Bebeu água (+30 sede)');
+  updateStats();
+}
+
+// ===== INPUT: TECLADO =====
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyE') tryCollect();
+  if (e.code === 'KeyF') eatFruit();
+  if (e.code === 'KeyQ') drinkWater();
+  if (e.code === 'KeyI') openInventory();
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+
+// ===== INPUT: MOUSE =====
+renderer.domElement.addEventListener('click', () => {
+  if (document.pointerLockElement !== renderer.domElement) {
+    renderer.domElement.requestPointerLock();
+  }
+});
+addEventListener('mousemove', e => {
+  if (document.pointerLockElement === renderer.domElement) {
+    yaw -= e.movementX * 0.002;
+    pitch -= e.movementY * 0.002;
+    pitch = Math.max(-1.2, Math.min(1.2, pitch));
+  }
+});
+
+// ===== INPUT: TOQUE =====
+const joyEl = document.getElementById('joystick');
+const knobEl = document.getElementById('knob');
+
+function updateJoystick(clientX, clientY) {
+  const rect = joyEl.getBoundingClientRect();
+  const cx = rect.left + rect.width/2;
+  const cy = rect.top + rect.height/2;
+  let dx = clientX - cx, dy = clientY - cy;
+  const maxR = rect.width/2 - 27;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR) { dx *= maxR/dist; dy *= maxR/dist; }
+  knobEl.style.left = (37 + dx) + 'px';
+  knobEl.style.top = (37 + dy) + 'px';
+  move.right = dx / maxR;
+  move.forward = -dy / maxR;
+}
+function resetJoystick() {
+  knobEl.style.left = '37px'; knobEl.style.top = '37px';
+  move.right = 0; move.forward = 0;
+  joystickTouch = null;
+}
+
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse') return;
+  const rect = joyEl.getBoundingClientRect();
+  if (e.clientX >= rect.left && e.clientX <= rect.right &&
+      e.clientY >= rect.top && e.clientY <= rect.bottom) {
+    joystickTouch = { id: e.pointerId };
+    updateJoystick(e.clientX, e.clientY);
+  } else if (touchLook === null) {
+    touchLook = { id: e.pointerId, lastX: e.clientX, lastY: e.clientY };
+  }
+  renderer.domElement.setPointerCapture(e.pointerId);
+});
+
+renderer.domElement.addEventListener('pointermove', e => {
+  if (e.pointerId === joystickTouch?.id) {
+    updateJoystick(e.clientX, e.clientY);
+  } else if (e.pointerId === touchLook?.id) {
+    const dx = e.clientX - touchLook.lastX;
+    const dy = e.clientY - touchLook.lastY;
+    yaw -= dx * 0.005;
+    pitch -= dy * 0.005;
+    pitch = Math.max(-1.2, Math.min(1.2, pitch));
+    touchLook.lastX = e.clientX;
+    touchLook.lastY = e.clientY;
+  }
+});
+
+renderer.domElement.addEventListener('pointerup', e => {
+  if (e.pointerId === joystickTouch?.id) resetJoystick();
+  if (e.pointerId === touchLook?.id) touchLook = null;
+});
+renderer.domElement.addEventListener('pointercancel', e => {
+  if (e.pointerId === joystickTouch?.id) resetJoystick();
+  if (e.pointerId === touchLook?.id) touchLook = null;
+});
+
+// Botões de ação
+document.getElementById('interactBtn').addEventListener('pointerdown', e => {
+  e.preventDefault(); tryCollect();
+});
+document.getElementById('runBtn').addEventListener('pointerdown', e => {
+  e.preventDefault(); isRunning = !isRunning;
+  document.getElementById('runBtn').style.background = isRunning ?
+    'rgba(220,180,60,0.8)' : 'rgba(180,140,60,0.5)';
+});
+
+// ===== MENSAGENS =====
+function showMsg(text) {
+  const el = document.getElementById('msg');
+  el.textContent = text;
+  el.style.opacity = 1;
+  clearTimeout(window._msgT);
+  window._msgT = setTimeout(() => el.style.opacity = 0, 1200);
+}
+
+// ===== LOOP =====
+const clock = new THREE.Clock();
+const speed = 4.5;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.1);
+
+  // Movimento
+  let f = move.forward, r = move.right;
+  if (keys['KeyW']) f += 1;
+  if (keys['KeyS']) f -= 1;
+  if (keys['KeyD']) r += 1;
+  if (keys['KeyA']) r -= 1;
+  f = Math.max(-1, Math.min(1, f));
+  r = Math.max(-1, Math.min(1, r));
+
+  const running = isRunning || keys['ShiftLeft'] || keys['ShiftRight'];
+  const curSpeed = running && player.energy > 5 ? speed * 1.8 : speed;
+
+  const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+  const vel = forward.multiplyScalar(f * curSpeed * dt)
+    .add(right.multiplyScalar(r * curSpeed * dt));
+  camera.position.add(vel);
+  camera.position.y = 1.7;
+
+  camera.rotation.order = 'YXZ';
+  camera.rotation.y = yaw;
+  camera.rotation.x = pitch;
+
+  // ===== ATUALIZAÇÃO DE STATUS =====
+  const moving = Math.abs(f) + Math.abs(r) > 0.1;
+  const rate = dt * 1.2; // ~83s para drenar 100
+  player.hunger = Math.max(0, player.hunger - rate * 0.5);
+  player.thirst = Math.max(0, player.thirst - rate * 0.8);
+  if (running && moving) {
+    player.energy = Math.max(0, player.energy - rate * 2);
+  } else {
+    player.energy = Math.min(100, player.energy + rate * 0.3);
+  }
+
+  // Fome/sede zeradas drenam saúde
+  if (player.hunger <= 0 || player.thirst <= 0) {
+    player.health = Math.max(0, player.health - dt * 2);
+  } else {
+    player.health = Math.min(100, player.health + dt * 0.2);
+  }
+
+  // Fogueira restaura energia se estiver perto
+  for (const cf of player.campfires) {
+    if (camera.position.distanceTo(cf.position) < 4) {
+      player.energy = Math.min(100, player.energy + dt * 5);
+    }
+  }
+
+  // Dica de coleta próxima
+  const hint = document.getElementById('hint');
+  const playerPos = camera.position;
+  let near = null;
+  if (playerPos.distanceTo(lakePos) < 12) near = '💧 Perto do lago — toque COLETAR para beber';
+  else {
+    for (const rock of rocks) if (rock.visible && rock.position.distanceTo(playerPos) < 3) { near = '🪨 Pedra próxima — COLETAR'; break; }
+    if (!near) for (const t of trees) if (t.userData.chopped < 3 && t.position.distanceTo(playerPos) < 3.5) { near = '🌲 Árvore próxima — COLETAR'; break; }
+    if (!near) for (const b of bushes) if (b.userData.hasFruit && b.position.distanceTo(playerPos) < 3) { near = '🍎 Arbusto com fruta — COLETAR'; break; }
+  }
+  hint.textContent = near || '';
+  hint.style.opacity = near ? 1 : 0;
+
+  updateStats();
+  renderer.render(scene, camera);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+updateStats();
+animate();
+</script>
+</body>
+</html>
