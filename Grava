@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Sobrevivência - Fase 3</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; overflow:hidden; touch-action:none; font-family:monospace; user-select:none; }
+  canvas { display:block; }
+
+  #stats { position:fixed; top:8px; left:8px; z-index:10; width:190px; pointer-events:none; }
+  .bar { height:13px; background:rgba(0,0,0,0.5); border:1px solid #fff;
+    border-radius:7px; margin-bottom:3px; overflow:hidden; position:relative; }
+  .bar > div { height:100%; transition:width 0.2s; }
+  .bar > span { position:absolute; top:0; left:6px; font-size:9px; color:#fff;
+    line-height:13px; text-shadow:1px 1px 1px #000; }
+  #healthFill { background:#e33; }
+  #hungerFill { background:#e90; }
+  #thirstFill { background:#39f; }
+  #energyFill { background:#9e9; }
+
+  #hud { position:fixed; top:8px; right:8px; color:#fff; font-size:11px;
+    text-shadow:1px 1px 2px #000; text-align:right; z-index:10; pointer-events:none; }
+
+  #clock { position:fixed; top:8px; left:50%; transform:translateX(-50%);
+    color:#fff; font-size:13px; text-shadow:1px 1px 2px #000; z-index:10;
+    pointer-events:none; }
+
+  #joystick { position:fixed; left:20px; bottom:20px; width:120px; height:120px;
+    border-radius:50%; background:rgba(255,255,255,0.15);
+    border:2px solid rgba(255,255,255,0.5); pointer-events:none; z-index:20; }
+  #knob { position:absolute; width:50px; height:50px; border-radius:50%;
+    background:rgba(255,255,255,0.6); left:35px; top:35px; pointer-events:none; }
+
+  .actionBtn { position:fixed; border-radius:50%; color:#fff; font-size:10px;
+    text-align:center; touch-action:manipulation; z-index:20;
+    border:2px solid rgba(255,255,255,0.7); background:rgba(0,0,0,0.4);
+    display:flex; align-items:center; justify-content:center; font-weight:bold; }
+  #interactBtn { right:20px; bottom:110px; width:75px; height:75px; background:rgba(60,180,60,0.5); }
+  #runBtn { right:105px; bottom:30px; width:60px; height:60px; background:rgba(180,140,60,0.5); }
+  #invBtn { right:20px; bottom:30px; width:60px; height:60px; background:rgba(90,120,180,0.5); }
+  #buildBtn { right:105px; bottom:100px; width:60px; height:60px; background:rgba(150,90,180,0.5); }
+
+  #invPanel { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+    width:min(92vw, 440px); max-height:82vh; overflow-y:auto;
+    background:rgba(20,20,25,0.96); border:2px solid #888; border-radius:8px;
+    color:#fff; padding:12px; z-index:40; display:none; font-size:12px; }
+  #invPanel h3 { margin:0 0 6px; font-size:13px; color:#ffd; }
+  .invItem { display:flex; justify-content:space-between; padding:2px 0; border-bottom:1px solid #444; }
+  .recipe { padding:5px; margin:4px 0; border:1px solid #555; border-radius:4px;
+    cursor:pointer; background:rgba(60,60,80,0.4); }
+  .recipe:hover { background:rgba(90,90,120,0.6); }
+  .recipe.disabled { opacity:0.4; cursor:not-allowed; }
+  .recipe small { color:#aaa; font-size:10px; }
+  #closeInv { margin-top:10px; padding:6px 12px; background:#666; color:#fff;
+    border:none; border-radius:4px; cursor:pointer; width:100%; }
+  .useBtn { padding:3px 8px; background:#456; color:#fff; border:none;
+    border-radius:3px; cursor:pointer; font-size:10px; }
+
+  #buildMenu { position:fixed; bottom:180px; left:50%; transform:translateX(-50%);
+    background:rgba(20,20,25,0.95); border:2px solid #888; border-radius:8px;
+    padding:8px; z-index:35; display:none; color:#fff; font-size:11px; }
+  #buildMenu button { display:block; width:160px; margin:3px 0; padding:6px;
+    background:#446; color:#fff; border:1px solid #668; border-radius:4px;
+    cursor:pointer; font-size:11px; }
+  #buildMenu button:active { background:#668; }
+
+  #msg { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+    color:#ff0; font-size:19px; text-shadow:1px 1px 3px #000;
+    pointer-events:none; z-index:50; opacity:0; transition:opacity 0.3s; text-align:center; }
+  #hint { position:fixed; bottom:160px; left:50%; transform:translateX(-50%);
+    color:#fff; font-size:11px; text-shadow:1px 1px 2px #000;
+    background:rgba(0,0,0,0.4); padding:3px 10px; border-radius:12px;
+    z-index:15; pointer-events:none; opacity:0; transition:opacity 0.3s; }
+  #buildHint { position:fixed; bottom:110px; left:50%; transform:translateX(-50%);
+    color:#8f8; font-size:11px; text-shadow:1px 1px 2px #000;
+    background:rgba(0,0,0,0.5); padding:3px 10px; border-radius:12px;
+    z-index:15; pointer-events:none; display:none; }
+</style>
+</head>
+<body>
+<div id="stats">
+  <div class="bar"><div id="healthFill" style="width:100%"></div><span>❤ Vida</span></div>
+  <div class="bar"><div id="hungerFill" style="width:100%"></div><span>🍖 Fome</span></div>
+  <div class="bar"><div id="thirstFill" style="width:100%"></div><span>💧 Sede</span></div>
+  <div class="bar"><div id="energyFill" style="width:100%"></div><span>⚡ Energia</span></div>
+</div>
+<div id="hud"></div>
+<div id="clock">☀️ 12:00</div>
+
+<div id="joystick"><div id="knob"></div></div>
+<div id="interactBtn" class="actionBtn">COLETAR</div>
+<div id="runBtn" class="actionBtn">CORRER</div>
+<div id="invBtn" class="actionBtn">INVENT.</div>
+<div id="buildBtn" class="actionBtn">CONSTR.</div>
+<div id="hint"></div>
+<div id="buildHint"></div>
+<div id="msg"></div>
+
+<div id="buildMenu">
+  <button data-build="wall">🧱 Parede (2🪵)</button>
+  <button data-build="floor">🟫 Piso (1🪵)</button>
+  <button data-build="roof">🔺 Telhado (2🪵)</button>
+  <button data-build="door">🚪 Porta (3🪵)</button>
+  <button data-build="cancel">❌ Cancelar</button>
+</div>
+
+<div id="invPanel">
+  <h3>🎒 Inventário</h3>
+  <div id="invList"></div>
+  <h3 style="margin-top:12px;">🔨 Construir</h3>
+  <div id="recipeList"></div>
+  <button id="closeInv">Fechar</button>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ============ ÁUDIO ============
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function beep(freq, dur, type='sine', vol=0.15) {
+  try {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch(e){}
+}
+const sfx = {
+  step: () => beep(90 + Math.random()*30, 0.05, 'square', 0.06),
+  collect: () => beep(500, 0.08, 'sine', 0.15),
+  craft: () => { beep(400,0.06); setTimeout(()=>beep(600,0.1),60); },
+  build: () => beep(300, 0.1, 'triangle', 0.15),
+  hurt: () => beep(150, 0.15, 'sawtooth', 0.2),
+  eat: () => beep(350, 0.1, 'sine', 0.12),
+  attack: () => beep(200, 0.1, 'sawtooth', 0.18),
+  wolf: () => beep(180, 0.4, 'sawtooth', 0.12)
+};
+// Som ambiente de fogueira (ruído suave)
+function startFireAmbient() {
+  try {
+    const bufferSize = audioCtx.sampleRate * 2;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = (Math.random()*2-1)*0.15;
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer; noise.loop = true;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass'; filter.frequency.value = 600;
+    const gain = audioCtx.createGain(); gain.gain.value = 0;
+    noise.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+    noise.start();
+    window._fireGain = gain;
+  } catch(e){}
+}
+startFireAmbient();
+
+// ============ CENA ============
+const scene = new THREE.Scene();
+const skyColor = new THREE.Color(0x87CEEB);
+scene.background = skyColor;
+scene.fog = new THREE.Fog(0x87CEEB, 35, 90);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 300);
+camera.position.set(0, 1.7, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+// ============ LUZES ============
+const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+sun.position.set(20, 40, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -40; sun.shadow.camera.right = 40;
+sun.shadow.camera.top = 40; sun.shadow.camera.bottom = -40;
+scene.add(sun);
+
+const moon = new THREE.DirectionalLight(0x8899ff, 0.3);
+moon.position.set(-20, 40, -10);
+scene.add(moon);
+
+const ambient = new THREE.AmbientLight(0x404060, 1.2);
+scene.add(ambient);
+
+const hemi = new THREE.HemisphereLight(0x87CEEB, 0x3a5a3a, 0.5);
+scene.add(hemi);
+
+// ============ ESTRELAS ============
+const starGeo = new THREE.BufferGeometry();
+const starCount = 400;
+const starPositions = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+  const theta = Math.random() * Math.PI * 2;
+  const phi = Math.acos(Math.random() * 0.6 + 0.4);
+  const r = 150;
+  starPositions[i*3] = r * Math.sin(phi) * Math.cos(theta);
+  starPositions[i*3+1] = r * Math.cos(phi) + 20;
+  starPositions[i*3+2] = r * Math.sin(phi) * Math.sin(theta);
+}
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.8, transparent: true, opacity: 0 });
+const stars = new THREE.Points(starGeo, starMat);
+scene.add(stars);
+
+// ============ TERRENO ============
+const groundGeo = new THREE.PlaneGeometry(120, 120, 60, 60);
+const pos = groundGeo.attributes.position;
+function terrainHeight(x, y) {
+  return Math.sin(x*0.3)*0.8 + Math.cos(y*0.25)*0.6;
+}
+for (let i = 0; i < pos.count; i++) {
+  pos.setZ(i, terrainHeight(pos.getX(i), pos.getY(i)));
+}
+groundGeo.computeVertexNormals();
+const ground = new THREE.Mesh(groundGeo,
+  new THREE.MeshStandardMaterial({ color: 0x3a7d3a, roughness: 1 }));
+ground.rotation.x = -Math.PI/2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// ============ LAGO ============
+const lakePos = new THREE.Vector3(25, 0, -15);
+const lake = new THREE.Mesh(
+  new THREE.CircleGeometry(8, 32),
+  new THREE.MeshStandardMaterial({ color: 0x2277cc, roughness: 0.2, metalness: 0.3 })
+);
+lake.rotation.x = -Math.PI/2;
+lake.position.copy(lakePos).setY(0.05);
+scene.add(lake);
+
+// ============ MUNDO ============
+const trees = [];
+const rocks = [];
+const bushes = [];
+const animals = [];
+const buildings = [];
+const campfires = [];
+
+function makeTree(x, z) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.2, 0.3, 2.5, 6),
+    new THREE.MeshStandardMaterial({ color: 0x5c3a1e })
+  );
+  trunk.position.y = 1.25; trunk.castShadow = true;
+  const leaves = new THREE.Mesh(
+    new THREE.ConeGeometry(1.2, 2.5, 6),
+    new THREE.MeshStandardMaterial({ color: 0x2d6b2d })
+  );
+  leaves.position.y = 3.2; leaves.castShadow = true;
+  g.add(trunk, leaves);
+  g.position.set(x, 0, z);
+  g.userData = { type:'tree', chopped: 0 };
+  return g;
+}
+function makeRock(x, z) {
+  const r = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(0.35, 0),
+    new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.9 })
+  );
+  r.position.set(x, 0.35, z); r.castShadow = true;
+  r.userData = { type:'rock' };
+  return r;
+}
+function makeBush(x, z) {
+  const g = new THREE.Group();
+  const bush = new THREE.Mesh(
+    new THREE.SphereGeometry(0.6, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0x2d5a2d })
+  );
+  bush.position.y = 0.6; bush.castShadow = true;
+  const f1 = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 4),
+    new THREE.MeshStandardMaterial({ color: 0xdd2222 }));
+  f1.position.set(0.3, 0.9, 0.2);
+  const f2 = f1.clone(); f2.position.set(-0.25, 1.0, -0.2);
+  g.add(bush, f1, f2);
+  g.position.set(x, 0, z);
+  g.userData = { type:'bush', hasFruit: true };
+  return g;
+}
+
+// População inicial (só se não houver save)
+function populateWorld() {
+  for (let i = 0; i < 35; i++) {
+    const t = makeTree((Math.random()-0.5)*100, (Math.random()-0.5)*100);
+    scene.add(t); trees.push(t);
+  }
+  for (let i = 0; i < 25; i++) {
+    const r = makeRock((Math.random()-0.5)*90, (Math.random()-0.5)*90);
+    scene.add(r); rocks.push(r);
+  }
+  for (let i = 0; i < 18; i++) {
+    const b = makeBush((Math.random()-0.5)*90, (Math.random()-0.5)*90);
+    scene.add(b); bushes.push(b);
+  }
+}
+
+// ============ ANIMAIS ============
+function makeRabbit(x, z) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.SphereGeometry(0.25, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xddccbb })
+  );
+  body.position.y = 0.25;
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.15, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xddccbb })
+  );
+  head.position.set(0.25, 0.35, 0);
+  const ear1 = new THREE.Mesh(
+    new THREE.ConeGeometry(0.04, 0.18, 4),
+    new THREE.MeshStandardMaterial({ color: 0xddccbb })
+  );
+  ear1.position.set(0.28, 0.55, 0.06);
+  const ear2 = ear1.clone(); ear2.position.z = -0.06;
+  g.add(body, head, ear1, ear2);
+  g.position.set(x, 0, z);
+  g.userData = { type:'rabbit', hp: 20, speed: 3, fleeRadius: 8, dir: Math.random()*Math.PI*2, timer: 0 };
+  return g;
+}
+function makeWolf(x, z) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(0.7, 0.35, 0.3),
+    new THREE.MeshStandardMaterial({ color: 0x555555 })
+  );
+  body.position.y = 0.3;
+  const head = new THREE.Mesh(
+    new THREE.BoxGeometry(0.3, 0.25, 0.25),
+    new THREE.MeshStandardMaterial({ color: 0x444444 })
+  );
+  head.position.set(0.4, 0.4, 0);
+  const tail = new THREE.Mesh(
+    new THREE.BoxGeometry(0.3, 0.1, 0.1),
+    new THREE.MeshStandardMaterial({ color: 0x333333 })
+  );
+  tail.position.set(-0.45, 0.35, 0);
+  g.add(body, head, tail);
+  g.position.set(x, 0, z);
+  g.userData = { type:'wolf', hp: 50, speed: 4, attackCooldown: 0 };
+  return g;
+}
+
+// ============ CONSTRUÇÃO ============
+const buildDefs = {
+  wall:  { name:'Parede', cost:{ wood:2 }, size:[2,2,0.2], color:0xaa8855 },
+  floor: { name:'Piso',   cost:{ wood:1 }, size:[2,0.1,2], color:0xaa8855 },
+  roof:  { name:'Telhado',cost:{ wood:2 }, size:[2,0.1,2], color:0x884422 },
+  door:  { name:'Porta',  cost:{ wood:3 }, size:[1,2,0.15], color:0x6b4020 }
+};
+let buildMode = null;
+let ghost = null;
+
+function setBuildMode(type) {
+  if (ghost) { scene.remove(ghost); ghost = null; }
+  buildMode = type;
+  if (type) {
+    const def = buildDefs[type];
+    const [w,h,d] = def.size;
+    ghost = new THREE.Mesh(
+      new THREE.BoxGeometry(w,h,d),
+      new THREE.MeshBasicMaterial({ color: 0x00ff00, transparent:true, opacity:0.4 })
+    );
+    ghost.position.y = h/2;
+    scene.add(ghost);
+    document.getElementById('buildHint').style.display = 'block';
+  } else {
+    document.getElementById('buildHint').style.display = 'none';
+    document.getElementById('buildMenu').style.display = 'none';
+  }
+}
+
+function snapPos(pos) {
+  return new THREE.Vector3(
+    Math.round(pos.x),
+    0,
+    Math.round(pos.z)
+  );
+}
+
+function placeBuilding() {
+  if (!buildMode || !ghost) return;
+  const def = buildDefs[buildMode];
+  for (const [k,v] of Object.entries(def.cost)) {
+    if (player.inventory[k] < v) { showMsg('Falta recursos!'); return; }
+  }
+  // Cria a peça real
+  const [w,h,d] = def.size;
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(w,h,d),
+    new THREE.MeshStandardMaterial({ color: def.color, roughness: 0.8 })
+  );
+  mesh.position.copy(ghost.position);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  mesh.userData = { type:'building', kind:buildMode };
+  scene.add(mesh);
+  buildings.push(mesh);
+
+  for (const [k,v] of Object.entries(def.cost)) player.inventory[k] -= v;
+  sfx.build();
+  showMsg(`${def.name} construída!`);
+  updateStats();
+  saveGame();
+  // Continua no modo para construir mais
+}
+
+// ============ ESTADO ============
+let yaw = 0, pitch = 0;
+const move = { forward: 0, right: 0 };
+const keys = {};
+let touchLook = null;
+let joystickTouch = null;
+let isRunning = false;
+let stepSoundTimer = 0;
+
+const player = {
+  health: 100, hunger: 100, thirst: 100, energy: 100,
+  inventory: { wood: 0, stone: 0, fruit: 0, water: 0, meat: 0 },
+  hasAxe: false, hasCanteen: false
+};
+
+// ============ TEMPO / DIA-NOITE ============
+let dayTime = 12; // 0-24 horas
+const dayDuration = 300; // 300s = 5min por dia completo
+let darkness = 0;
+
+function updateSky(dt) {
+  dayTime += (dt / dayDuration) * 24;
+  if (dayTime >= 24) dayTime -= 24;
+
+  // Ângulo do sol: ao meio-dia (12h) sol no topo
+  const angle = ((dayTime - 6) / 12) * Math.PI; // 6h = 0, 12h = PI/2, 18h = PI
+  const sunY = Math.sin(angle) * 40;
+  const sunX = Math.cos(angle) * 40;
+  sun.position.set(sunX, Math.max(sunY, 2), 10);
+  sun.intensity = Math.max(0, Math.sin(angle)) * 1.6 + 0.05;
+
+  // Lua oposta
+  moon.position.set(-sunX, Math.max(-sunY, 2), -10);
+  moon.intensity = Math.max(0, -Math.sin(angle)) * 0.5;
+
+  // Escuridão de 0 (dia) a 1 (noite)
+  darkness = Math.max(0, -Math.sin(angle));
+  // Céu transita entre azul e noite
+  const dayCol = new THREE.Color(0x87CEEB);
+  const duskCol = new THREE.Color(0xff8844);
+  const nightCol = new THREE.Color(0x050510);
+  let col;
+  if (dayTime > 5 && dayTime < 7) col = nightCol.clone().lerp(duskCol, (dayTime-5)/2);
+  else if (dayTime >= 7 && dayTime < 17) col = duskCol.clone().lerp(dayCol, (dayTime-7)/4);
+  else if (dayTime >= 17 && dayTime < 19) col = dayCol.clone().lerp(duskCol, (dayTime-17)/2);
+  else if (dayTime >= 19 && dayTime < 21) col = duskCol.clone().lerp(nightCol, (dayTime-19)/2);
+  else col = nightCol.clone();
+
+  scene.background = col;
+  scene.fog.color = col;
+
+  ambient.intensity = 0.25 + (1 - darkness) * 1.0;
+  hemi.intensity = 0.1 + (1 - darkness) * 0.5;
+
+  // Estrelas aparecem à noite
+  starMat.opacity = darkness * 0.9;
+
+  // Relógio
+  const hh = Math.floor(dayTime);
+  const mm = Math.floor((dayTime % 1) * 60);
+  const emoji = dayTime > 6 && dayTime < 18 ? '☀️' : '🌙';
+  document.getElementById('clock').textContent =
+    `${emoji} ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`;
+
+  // Atualiza luz da fogueira proporcional à escuridão
+  if (window._fireGain) {
+    let nearFire = false;
+    for (const cf of campfires) {
+      if (camera.position.distanceTo(cf.position) < 6) nearFire = true;
+    }
+    window._fireGain.gain.value = nearFire ? 0.05 + darkness*0.1 : 0;
+  }
+}
+
+// ============ UI ============
+function updateStats() {
+  document.getElementById('healthFill').style.width = player.health + '%';
+  document.getElementById('hungerFill').style.width = player.hunger + '%';
+  document.getElementById('thirstFill').style.width = player.thirst + '%';
+  document.getElementById('energyFill').style.width = player.energy + '%';
+  document.getElementById('hud').innerHTML =
+    `🪵 ${player.inventory.wood} · 🪨 ${player.inventory.stone}<br>` +
+    `🍎 ${player.inventory.fruit} · 💧 ${player.inventory.water}<br>` +
+    `🥩 ${player.inventory.meat}`;
+}
+
+const recipes = [
+  { id:'axe', name:'Machado', cost:{ wood:2, stone:1 }, desc:'Coleta +1 madeira' },
+  { id:'campfire', name:'Fogueira', cost:{ wood:3, stone:2 }, desc:'Restaura energia' },
+  { id:'canteen', name:'Cantil', cost:{ stone:1, wood:1 }, desc:'Armazena água' }
+];
+
+function openInventory() {
+  document.getElementById('invPanel').style.display = 'block';
+  const inv = document.getElementById('invList');
+  const items = [
+    ['🪵 Madeira', player.inventory.wood],
+    ['🪨 Pedra', player.inventory.stone],
+    ['🍎 Fruta', player.inventory.fruit],
+    ['💧 Água', player.inventory.water],
+    ['🥩 Carne', player.inventory.meat]
+  ];
+  inv.innerHTML = items.map(([n,c]) => {
+    let btn = '';
+    if (n.includes('Fruta') && c>0) btn = `<button class="useBtn" data-use="fruit">COMER</button>`;
+    if (n.includes('Água') && c>0) btn = `<button class="useBtn" data-use="water">BEBER</button>`;
+    if (n.includes('Carne') && c>0) btn = `<button class="useBtn" data-use="meat">ASSAR</button>`;
+    return `<div class="invItem"><span>${n}</span><span>${c} ${btn}</span></div>`;
+  }).join('');
+  inv.querySelectorAll('.useBtn').forEach(b => {
+    b.onclick = () => {
+      const u = b.dataset.use;
+      if (u === 'fruit') eatFruit();
+      if (u === 'water') drinkWater();
+      if (u === 'meat') cookMeat();
+    };
+  });
+
+  const rlist = document.getElementById('recipeList');
+  rlist.innerHTML = '';
+  for (const r of recipes) {
+    const can = Object.entries(r.cost).every(([k,v]) => player.inventory[k] >= v);
+    const owned = (r.id==='axe' && player.hasAxe) ||
+                  (r.id==='campfire' && campfires.length>0) ||
+                  (r.id==='canteen' && player.hasCanteen);
+    const div = document.createElement('div');
+    div.className = 'recipe' + ((!can||owned)?' disabled':'');
+    const costStr = Object.entries(r.cost).map(([k,v])=>`${v} ${k}`).join(', ');
+    div.innerHTML = `<strong>${r.name}</strong> ${owned?'✅':''}<br>
+      <small>${r.desc}</small><br><small>Custo: ${costStr}</small>`;
+    if (can && !owned) div.onclick = () => craft(r);
+    rlist.appendChild(div);
+  }
+}
+
+function craft(recipe) {
+  for (const [k,v] of Object.entries(recipe.cost)) {
+    if (player.inventory[k] < v) return;
+  }
+  for (const [k,v] of Object.entries(recipe.cost)) player.inventory[k] -= v;
+  if (recipe.id === 'axe') { player.hasAxe = true; showMsg('Machado criado!'); }
+  if (recipe.id === 'campfire') { spawnCampfire(); showMsg('Fogueira acesa!'); }
+  if (recipe.id === 'canteen') { player.hasCanteen = true; showMsg('Cantil criado!'); }
+  sfx.craft(); updateStats(); openInventory(); saveGame();
+}
+
+function spawnCampfire() {
+  const fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const p = camera.position.clone().add(fwd.multiplyScalar(2));
+  p.y = 0.2;
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.4, 0.5, 0.2, 8),
+    new THREE.MeshStandardMaterial({ color: 0x333333 })
+  );
+  base.position.y = 0.1;
+  const fire = new THREE.Mesh(
+    new THREE.ConeGeometry(0.3, 0.6, 6),
+    new THREE.MeshStandardMaterial({ color:0xff6600, emissive:0xff4400, emissiveIntensity:1.5 })
+  );
+  fire.position.y = 0.45;
+  const light = new THREE.PointLight(0xff7700, 2, 12);
+  light.position.y = 0.6;
+  g.add(base, fire, light);
+  g.position.copy(p);
+  g.userData = { type:'campfire' };
+  scene.add(g); campfires.push(g);
+}
+
+document.getElementById('invBtn').addEventListener('pointerdown', e => {
+  e.preventDefault(); openInventory();
+});
+document.getElementById('closeInv').addEventListener('click', () => {
+  document.getElementById('invPanel').style.display = 'none';
+});
+
+// ============ COLETA ============
+function tryCollect() {
+  if (buildMode) { placeBuilding(); return; }
+
+  const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const playerPos = camera.position.clone();
+
+  if (playerPos.distanceTo(lakePos) < 12) {
+    player.inventory.water++; showMsg('+1 Água'); sfx.collect(); updateStats(); saveGame(); return;
+  }
+
+  let
