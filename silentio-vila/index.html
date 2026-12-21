@@ -12,37 +12,33 @@ function diamond(x,y,rx,ry,fill){poly([[x,y-ry],[x+rx,y],[x,y+ry],[x-rx,y]],fill
 function tile(x,y,col){let [a,b]=iso(x,y);diamond(a,b,43,22,col)}
 function tree(x,y,s=1){let [a,b]=iso(x,y);g.fillStyle='#17231d';g.beginPath();g.ellipse(a,b+7*s,13*s,6*s,0,0,7);g.fill();poly([[a-5*s,b],[a+5*s,b],[a+3*s,b-28*s],[a-3*s,b-28*s]],'#5b4630');for(let k=0;k<3;k++){let yy=b-24*s-k*10*s;g.fillStyle=['#244b36','#315c3d','#3c6844'][k];g.beginPath();g.arc(a+(k%2?5:-4)*s,yy,15*s-k*1.5,0,7);g.fill();g.strokeStyle='#70916a55';g.stroke()}}
 function house(x,y,s=1,kind=0){
- // Construção retangular em perspectiva isométrica, com paredes verticais e telhado de duas águas.
- const w=48*s,d=34*s,h=31*s,r=19*s;
- const P=(xx,yy,z=0)=>{const q=iso(xx,yy);return [q[0],q[1]-z]};
+ const idx=houses.findIndex(h=>h.x===x&&h.y===y);
+ const styles=[
+  {wall:'#947b5c',side:'#786047',roof:'#75483e',roof2:'#654039',trim:'#b18b61',label:'CASA'},
+  {wall:'#9a8060',side:'#776044',roof:'#38534a',roof2:'#293f38',trim:'#d0b77f',label:'MERCADO'},
+  {wall:'#776b5a',side:'#5e5145',roof:'#4c5052',roof2:'#353b40',trim:'#9db5b0',label:'CASA DO LAGO'},
+  {wall:'#80694e',side:'#65513e',roof:'#51433b',roof2:'#3d302b',trim:'#b08b61',label:'CASA ANTIGA'},
+  {wall:'#a08a68',side:'#796448',roof:'#704a32',roof2:'#563724',trim:'#c3a16b',label:'FAZENDA'}
+ ];
+ const st=styles[Math.max(0,idx)]||styles[kind?1:0];
+ const w=48*s,d=34*s,h=31*s,r=19*s,P=(xx,yy,z=0)=>{const q=iso(xx,yy);return [q[0],q[1]-z]};
  const A=P(x-w,y-d),B=P(x+w,y-d),C=P(x+w,y+d),D=P(x-w,y+d);
- const At=P(x-w,y-d,h),Bt=P(x+w,y-d,h),Ct=P(x+w,y+d,h),Dt=P(x-w,y+d,h);
- const R1=P(x,y-d,h+r),R2=P(x,y+d,h+r);
- // sombra no chão
+ const At=P(x-w,y-d,h),Bt=P(x+w,y-d,h),Ct=P(x+w,y+d,h),Dt=P(x-w,y+d,h),R1=P(x,y-d,h+r),R2=P(x,y+d,h+r);
  const mid=iso(x,y);g.fillStyle='#090e0b99';g.beginPath();g.ellipse(mid[0]+7*s,mid[1]+13*s,64*s,31*s,-.12,0,7);g.fill();
- // paredes exteriores, com profundidade real
- poly([D,C,Ct,Dt],kind?'#79664d':'#947b5c','#34291f');
- poly([B,C,Ct,Bt],kind?'#5e503f':'#786047','#34291f');
- poly([A,D,Dt,At],kind?'#78654b':'#8a7052','#34291f');
- // base de fundação
+ poly([D,C,Ct,Dt],st.wall,'#34291f');poly([B,C,Ct,Bt],st.side,'#34291f');poly([A,D,Dt,At],st.wall,'#34291f');
  poly([D,C,[Ct[0],Ct[1]+4*s],[Dt[0],Dt[1]+4*s]],'#b3a080','#51412f');
- // telhado duas águas: duas superfícies largas, nunca um triângulo isolado
- poly([At,Dt,R2,R1],kind?'#60443b':'#75483e','#2b211d');
- poly([Bt,Ct,R2,R1],kind?'#49352f':'#654039','#2b211d');
- // cumeeira e beirais
+ poly([At,Dt,R2,R1],st.roof,'#2b211d');poly([Bt,Ct,R2,R1],st.roof2,'#2b211d');
  g.strokeStyle='#241d19';g.lineWidth=4*s;g.beginPath();g.moveTo(R1[0],R1[1]);g.lineTo(R2[0],R2[1]);g.stroke();
- g.strokeStyle='#a17b5c';g.lineWidth=2*s;g.beginPath();g.moveTo(At[0],At[1]);g.lineTo(Bt[0],Bt[1]);g.lineTo(Ct[0],Ct[1]);g.lineTo(Dt[0],Dt[1]);g.closePath();g.stroke();
- // telhas em linhas para dar leitura de telhado, sem poluir
- for(let k=1;k<5;k++){let u=k/5;g.strokeStyle='#b17b6655';g.lineWidth=1.2*s;g.beginPath();g.moveTo(At[0]+(R1[0]-At[0])*u,At[1]+(R1[1]-At[1])*u);g.lineTo(Bt[0]+(R1[0]-Bt[0])*u,Bt[1]+(R1[1]-Bt[1])*u);g.stroke();g.beginPath();g.moveTo(Dt[0]+(R2[0]-Dt[0])*u,Dt[1]+(R2[1]-Dt[1])*u);g.lineTo(Ct[0]+(R2[0]-Ct[0])*u,Ct[1]+(R2[1]-Ct[1])*u);g.stroke()}
- // porta na parede voltada ao observador e janelas nas fachadas
+ g.strokeStyle=st.trim;g.lineWidth=2*s;g.beginPath();g.moveTo(At[0],At[1]);g.lineTo(Bt[0],Bt[1]);g.lineTo(Ct[0],Ct[1]);g.lineTo(Dt[0],Dt[1]);g.closePath();g.stroke();
+ for(let k=1;k<5;k++){let u=k/5;g.strokeStyle=st.trim+'66';g.lineWidth=1.2*s;g.beginPath();g.moveTo(At[0]+(R1[0]-At[0])*u,At[1]+(R1[1]-At[1])*u);g.lineTo(Bt[0]+(R1[0]-Bt[0])*u,Bt[1]+(R1[1]-Bt[1])*u);g.stroke();g.beginPath();g.moveTo(Dt[0]+(R2[0]-Dt[0])*u,Dt[1]+(R2[1]-Dt[1])*u);g.lineTo(Ct[0]+(R2[0]-Ct[0])*u,Ct[1]+(R2[1]-Ct[1])*u);g.stroke()}
  const doorX=(D[0]+C[0])/2,doorY=(D[1]+C[1])/2;
- g.fillStyle='#292019';g.beginPath();g.moveTo(doorX-7*s,doorY);g.lineTo(doorX+7*s,doorY);g.lineTo(doorX+7*s,doorY-21*s);g.lineTo(doorX-7*s,doorY-21*s);g.closePath();g.fill();
- g.strokeStyle='#b18b61';g.lineWidth=2*s;g.stroke();
+ g.fillStyle='#292019';g.fillRect(doorX-7*s,doorY-21*s,14*s,21*s);g.strokeStyle=st.trim;g.lineWidth=2*s;g.strokeRect(doorX-7*s,doorY-21*s,14*s,21*s);
  g.fillStyle='#d2b77d';g.beginPath();g.arc(doorX+3*s,doorY-10*s,1.8*s,0,7);g.fill();
- const win=(xx,yy)=>{let q=P(xx,yy,h*.48);g.fillStyle='#253d42';g.fillRect(q[0]-7*s,q[1]-6*s,14*s,10*s);g.strokeStyle='#c6aa7e';g.lineWidth=2*s;g.strokeRect(q[0]-7*s,q[1]-6*s,14*s,10*s);g.beginPath();g.moveTo(q[0],q[1]-6*s);g.lineTo(q[0],q[1]+4*s);g.stroke()};
+ const win=(xx,yy)=>{let q=P(xx,yy,h*.48);g.fillStyle=idx===1?'#d9b86c':'#253d42';g.fillRect(q[0]-7*s,q[1]-6*s,14*s,10*s);g.strokeStyle=st.trim;g.lineWidth=2*s;g.strokeRect(q[0]-7*s,q[1]-6*s,14*s,10*s);g.beginPath();g.moveTo(q[0],q[1]-6*s);g.lineTo(q[0],q[1]+4*s);g.stroke()};
  win(x-w*.52,y+d);win(x+w*.52,y-d);
- // pequenos degraus na entrada
  poly([[doorX-12*s,doorY+2*s],[doorX+12*s,doorY+2*s],[doorX+16*s,doorY+7*s],[doorX-8*s,doorY+7*s]],'#81715b','#3b3026');
+ if(idx===1){g.fillStyle='#e6d2a0';g.fillRect(mid[0]-30*s,mid[1]-54*s,60*s,13*s);g.fillStyle='#423526';g.font='bold '+Math.max(7,9*s)+'px system-ui';g.textAlign='center';g.fillText('MERCADO',mid[0],mid[1]-44*s);g.fillStyle='#d9b86c';for(let k=0;k<4;k++)g.fillRect(mid[0]-24*s+k*13*s,mid[1]-30*s,9*s,4*s)}
+ else if(idx===4){g.fillStyle='#4b3525';g.fillRect(mid[0]-31*s,mid[1]-52*s,62*s,8*s);g.fillStyle='#d5b77d';g.font='bold '+Math.max(6,8*s)+'px system-ui';g.textAlign='center';g.fillText('FAZENDA',mid[0],mid[1]-45*s)}
  drawGlow(doorX,doorY-14*s,35*s,.09);
 }
 function drawGlow(x,y,r,a){let q=g.createRadialGradient(x,y,1,x,y,r);q.addColorStop(0,'rgba(255,190,105,'+a+')');q.addColorStop(1,'rgba(255,170,80,0)');g.fillStyle=q;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
@@ -69,34 +65,63 @@ function effects(dt){if(rain){g.strokeStyle='#b8d0d044';g.lineWidth=1;for(let d 
  for(let i=0;i<28;i++){let x=(i*173+t*(.3+i%3*.1))%W,y=(i*97+Math.sin(t*.02+i)*35)%H;g.fillStyle='rgba(218,201,126,'+(.15+Math.sin(t*.06+i)*.12)+')';g.beginPath();g.arc(x,y,1.4,0,7);g.fill()}
 }
 
-function drawInterior(){g.fillStyle='#171915';g.fillRect(0,0,W,H);
- // piso em tábuas
- g.fillStyle='#594735';g.fillRect(70,75,1060,610);
- for(let y=85;y<680;y+=28){g.strokeStyle='#80664a';g.lineWidth=2;g.beginPath();g.moveTo(75,y);g.lineTo(1125,y);g.stroke()}
+function drawInterior(){
+ const themes=[
+  {floor:'#594735',wall:'#574b3c',accent:'#713c38',title:'CASA RURAL'},
+  {floor:'#6c5940',wall:'#68543b',accent:'#b58a45',title:'MERCADO'},
+  {floor:'#4d5652',wall:'#4c5550',accent:'#426b70',title:'CASA DO LAGO'},
+  {floor:'#493b32',wall:'#514036',accent:'#68413a',title:'CASA ANTIGA'},
+  {floor:'#725638',wall:'#6a5239',accent:'#8a653b',title:'CASA DA FAZENDA'}
+ ];
+ const th=themes[insideHouse]||themes[0];
+ g.fillStyle='#171915';g.fillRect(0,0,W,H);g.fillStyle=th.floor;g.fillRect(70,75,1060,610);
+ for(let y=85;y<680;y+=28){g.strokeStyle=insideHouse===1?'#a88a59':'#80664a';g.lineWidth=2;g.beginPath();g.moveTo(75,y);g.lineTo(1125,y);g.stroke()}
  for(let x=100;x<1120;x+=105){g.strokeStyle='#34291f';g.beginPath();g.moveTo(x,80);g.lineTo(x,680);g.stroke()}
- // paredes e rodapés: teto fica oculto para manter a visão superior
- poly([[70,75],[1130,75],[1080,135],[120,135]],'#574b3c');poly([[70,75],[120,135],[120,625],[70,685]],'#6a5944');poly([[120,625],[1080,625],[1130,685],[70,685]],'#4c4033');poly([[1080,135],[1130,75],[1130,685],[1080,625]],'#514638');
+ poly([[70,75],[1130,75],[1080,135],[120,135]],th.wall);poly([[70,75],[120,135],[120,625],[70,685]],th.wall);poly([[120,625],[1080,625],[1130,685],[70,685]],'#4c4033');poly([[1080,135],[1130,75],[1130,685],[1080,625]],'#514638');
  g.strokeStyle='#c2a77b';g.lineWidth=7;g.strokeRect(119,134,961,491);
- // divisórias e portas internas
- poly([[490,135],[510,135],[510,390],[490,390]],'#8c7658');poly([[510,390],[760,390],[760,410],[510,410]],'#8c7658');
- // tapete
- poly([[180,245],[440,245],[440,395],[180,395]],'#713c38','#b48a69');
- // cama e travesseiros
- poly([[170,155],[390,155],[390,245],[170,245]],'#493326','#b18d68');poly([[185,165],[275,165],[275,205],[185,205]],'#d1c6ad');poly([[285,165],[375,165],[375,205],[285,205]],'#c4b69b');poly([[180,208],[385,208],[385,238],[180,238]],'#68434a');
- // armário
- poly([[820,155],[1010,155],[1010,250],[820,250]],'#3f2c20','#a8875d');g.strokeStyle='#b08b5d';g.beginPath();g.moveTo(915,160);g.lineTo(915,245);g.stroke();g.fillStyle='#d0b77f';g.beginPath();g.arc(900,205,4,0,7);g.arc(930,205,4,0,7);g.fill();
- // mesa, cadeiras e luminária
- poly([[650,180],[780,180],[780,265],[650,265]],'#67452d','#b18b5e');poly([[620,175],[650,175],[650,205],[620,205]],'#493326');poly([[780,240],[810,240],[810,270],[780,270]],'#493326');drawGlow(715,220,115,.22);
- // cozinha / balcão
- poly([[820,440],[1030,440],[1030,510],[820,510]],'#6c6554','#c0ad89');poly([[845,455],[925,455],[925,495],[845,495]],'#303d3b');poly([[950,455],[1010,455],[1010,495],[950,495]],'#8b4937');
- // banheiro
- poly([[150,450],[410,450],[410,585],[150,585]],'#444d49','#9ba79a');g.fillStyle='#c6c7b9';g.beginPath();g.ellipse(245,520,38,24,0,0,7);g.fill();g.fillStyle='#d5d4c7';g.fillRect(320,475,55,75);
- // janelas
- for(let x of [555,965]){g.fillStyle='#243d42';g.fillRect(x,92,95,12);g.strokeStyle='#c1a77c';g.lineWidth=5;g.strokeRect(x,88,100,24)}
- // porta de saída e indicação
+ // mobiliários e planta exclusivos por casa
+ if(insideHouse===1){
+  // MERCADO: balcões, prateleiras, caixas, geladeira e produtos
+  poly([[155,155],[470,155],[470,245],[155,245]],'#755333','#d1ad70');poly([[175,175],[445,175],[445,225],[175,225]],'#3d3023','#c6a16a');
+  for(let i=0;i<7;i++){g.fillStyle=['#a54d3b','#d1b65e','#557b53','#8b4937'][i%4];g.fillRect(190+i*34,185,20,26)}
+  poly([[610,155],[1020,155],[1020,225],[610,225]],'#8a6b42','#d2b77d');
+  for(let i=0;i<8;i++){g.fillStyle=['#a34e3b','#6b8a50','#d0b65f'][i%3];g.fillRect(635+i*45,170,25,34)}
+  poly([[220,350],[490,350],[490,440],[220,440]],'#67452d','#b18b5e');g.fillStyle='#d9c38e';g.font='bold 18px system-ui';g.textAlign='center';g.fillText('CAIXA',355,400);
+  poly([[720,350],[940,350],[940,490],[720,490]],'#4b5550','#a6b1a1');g.fillStyle='#b5c9c2';g.fillRect(750,375,155,75);
+  g.fillStyle='#d2b77d';g.font='bold 14px system-ui';g.fillText('MERCEARIA • ESTOQUE',600,555);
+  for(let i=0;i<5;i++){g.fillStyle='#8b4937';g.fillRect(180+i*75,510,48,42);g.strokeStyle='#d0a66d';g.strokeRect(180+i*75,510,48,42)}
+ }else if(insideHouse===2){
+  // CASA DO LAGO: sala, cama, aquário e decoração azul
+  poly([[165,160],[420,160],[420,270],[165,270]],'#4a392b','#b18b68');poly([[185,175],[275,175],[275,215],[185,215]],'#d1c6ad');poly([[290,175],[400,175],[400,215],[290,215]],'#c4b69b');
+  poly([[650,170],[900,170],[900,300],[650,300]],'#426b70','#9bc1b9');g.fillStyle='#8cc7c5';g.beginPath();g.ellipse(775,235,95,45,0,0,7);g.fill();
+  poly([[190,390],[440,390],[440,500],[190,500]],'#426b70','#b18b68');poly([[650,390],[1000,390],[1000,490],[650,490]],'#5c4936','#b18b68');
+  g.fillStyle='#c2d0c4';g.font='bold 16px system-ui';g.textAlign='center';g.fillText('SALA • QUARTO • VARANDA',600,555);
+ }else if(insideHouse===3){
+  // CASA ANTIGA: madeira escura, móveis cobertos, baús e livros
+  poly([[170,160],[450,160],[450,290],[170,290]],'#382b24','#9a7957');poly([[200,185],[420,185],[420,265],[200,265]],'#5a4540');
+  for(let i=0;i<6;i++){g.fillStyle=['#744a37','#8b6a4c','#51403a'][i%3];g.fillRect(650+i*48,160,38,100)}
+  poly([[200,390],[430,390],[430,520],[200,520]],'#493326','#a8875d');poly([[680,390],[990,390],[990,510],[680,510]],'#3d3028','#8b765a');
+  g.fillStyle='#c6a87a';g.font='bold 16px system-ui';g.textAlign='center';g.fillText('BAÚS • ESTANTES • OBJETOS ANTIGOS',600,570);
+ }else if(insideHouse===4){
+  // FAZENDA: cozinha rústica, ferramentas, sacos e mesa de trabalho
+  poly([[160,160],[430,160],[430,280],[160,280]],'#67452d','#b18b5e');poly([[190,185],[400,185],[400,255],[190,255]],'#8b4937');
+  for(let i=0;i<5;i++){g.fillStyle='#a58b60';g.fillRect(650+i*65,165,48,65);g.strokeStyle='#5c4936';g.strokeRect(650+i*65,165,48,65)}
+  poly([[190,390],[480,390],[480,500],[190,500]],'#59402a','#b18b5e');poly([[700,390],[990,390],[990,500],[700,500]],'#796044','#c1a16b');
+  g.fillStyle='#d6bd8b';g.font='bold 16px system-ui';g.textAlign='center';g.fillText('COZINHA • FERRAMENTAS • DEPÓSITO',600,570);
+ }else{
+  // CASA RURAL: quarto, sala, cozinha e banheiro
+  poly([[180,245],[440,245],[440,395],[180,395]],th.accent,'#b48a69');
+  poly([[170,155],[390,155],[390,245],[170,245]],'#493326','#b18d68');poly([[185,165],[275,165],[275,205],[185,205]],'#d1c6ad');poly([[285,165],[375,165],[375,205],[285,205]],'#c4b69b');
+  poly([[650,180],[780,180],[780,265],[650,265]],'#67452d','#b18b5e');poly([[620,175],[650,175],[650,205],[620,205]],'#493326');poly([[780,240],[810,240],[810,270],[780,270]],'#493326');
+  poly([[820,155],[1010,155],[1010,250],[820,250]],'#3f2c20','#a8875d');
+  poly([[820,440],[1030,440],[1030,510],[820,510]],'#6c6554','#c0ad89');poly([[845,455],[925,455],[925,495],[845,495]],'#303d3b');poly([[950,455],[1010,455],[1010,495],[950,495]],'#8b4937');
+  poly([[150,450],[410,450],[410,585],[150,585]],'#444d49','#9ba79a');g.fillStyle='#c6c7b9';g.beginPath();g.ellipse(245,520,38,24,0,0,7);g.fill();g.fillStyle='#d5d4c7';g.fillRect(320,475,55,75);
+ }
+ // iluminação e janelas
+ for(let x of [555,965]){g.fillStyle=insideHouse===2?'#426b70':'#243d42';g.fillRect(x,92,95,12);g.strokeStyle='#c1a77c';g.lineWidth=5;g.strokeRect(x,88,100,24)}
+ drawGlow(600,330,insideHouse===1?210:145,insideHouse===1?.20:.13);
  g.fillStyle='#2b2119';g.fillRect(540,610,120,25);g.fillStyle='#d6bd8b';g.font='bold 16px system-ui';g.textAlign='center';g.fillText('PORTA DE SAÍDA',600,660);
- // título e atmosfera
- g.fillStyle='#e6d6b6';g.font='bold 20px system-ui';g.fillText(houses[insideHouse].name.toUpperCase(),600,45);g.fillStyle='rgba(8,12,12,.12)';g.fillRect(70,75,1060,610);
+ g.fillStyle='#e6d6b6';g.font='bold 20px system-ui';g.fillText(th.title,600,45);g.fillStyle='rgba(8,12,12,.12)';g.fillRect(70,75,1060,610);
 }
 function blockedWorld(x,y){for(const h of houses){let dx=x-h.x,dy=y-h.y;if(Math.abs(dx)<39&&Math.abs(dy)<29){if(!(Math.abs(dx)<12&&dy>20))return true}}
  for(const tr of trees){let dx=x-tr.x,dy=y-tr.y;if(dx*dx+dy*dy<tr.r*tr.r)return true}return false}
