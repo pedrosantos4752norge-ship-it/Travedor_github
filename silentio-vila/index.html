@@ -11,27 +11,41 @@ function poly(points,fill,stroke){g.beginPath();points.forEach((q,i)=>i?g.lineTo
 function diamond(x,y,rx,ry,fill){poly([[x,y-ry],[x+rx,y],[x,y+ry],[x-rx,y]],fill,'#17251e55')}
 function tile(x,y,col){let [a,b]=iso(x,y);diamond(a,b,43,22,col)}
 function tree(x,y,s=1){let [a,b]=iso(x,y);g.fillStyle='#17231d';g.beginPath();g.ellipse(a,b+7*s,13*s,6*s,0,0,7);g.fill();poly([[a-5*s,b],[a+5*s,b],[a+3*s,b-28*s],[a-3*s,b-28*s]],'#5b4630');for(let k=0;k<3;k++){let yy=b-24*s-k*10*s;g.fillStyle=['#244b36','#315c3d','#3c6844'][k];g.beginPath();g.arc(a+(k%2?5:-4)*s,yy,15*s-k*1.5,0,7);g.fill();g.strokeStyle='#70916a55';g.stroke()}}
-function house(x,y,s=1,kind=0){let [a,b]=iso(x,y);let w=43*s,d=29*s,h=17*s;g.fillStyle='#111811aa';g.beginPath();g.ellipse(a,b+8*s,48*s,18*s,0,0,7);g.fill();
- // planta aberta: piso e paredes baixas, sem telhado para enxergar os cômodos
- poly([[a-w,b-h],[a,b-h+15*s],[a,b+15*s],[a-w,b]],kind?'#74664e':'#806b50');
- poly([[a,b-h+15*s],[a+w,b-h],[a+w,b],[a,b+15*s]],kind?'#8b795d':'#967b5d');
- // divisórias internas
- poly([[a-20*s,b-12*s],[a-4*s,b-4*s],[a-4*s,b+12*s],[a-20*s,b+4*s]],'#b5a184');
- poly([[a-4*s,b-4*s],[a+13*s,b-12*s],[a+13*s,b+4*s],[a-4*s,b+12*s]],'#c0ad8b');
- // cama
- poly([[a-32*s,b-19*s],[a-16*s,b-12*s],[a-16*s,b-1*s],[a-32*s,b-8*s]],'#5a3435');
- poly([[a-30*s,b-20*s],[a-18*s,b-15*s],[a-18*s,b-10*s],[a-30*s,b-15*s]],'#d1c6ad');
- // mesa e armário
- poly([[a+12*s,b-24*s],[a+29*s,b-17*s],[a+29*s,b-8*s],[a+12*s,b-15*s]],'#563c2b');
- poly([[a+14*s,b+3*s],[a+25*s,b-2*s],[a+25*s,b+7*s],[a+14*s,b+12*s]],'#493326');
- // paredes externas baixas com borda clara
- poly([[a-w,b-h],[a,b-h+15*s],[a,b-h+9*s],[a-w,b-h-6*s]],'#b8a17c');
- poly([[a,b-h+15*s],[a+w,b-h],[a+w,b-h-6*s],[a,b-h+9*s]],'#d0b88c');
- poly([[a-w,b-h],[a-w,b-4*s],[a-w+5*s,b-2*s],[a-w+5*s,b-h+2*s]],'#8b765a');
- // janela e porta
- g.fillStyle='#91a99a';g.fillRect(a-29*s,b-20*s,7*s,4*s);
- g.fillStyle='#29231d';g.fillRect(a-5*s,b+3*s,9*s,12*s);
- drawGlow(a,b-h,42*s,.12);
+function house(x,y,s=1,kind=0){
+ // Construção retangular em perspectiva isométrica, com paredes verticais e telhado de duas águas.
+ const w=48*s,d=34*s,h=31*s,r=19*s;
+ const P=(xx,yy,z=0)=>{const q=iso(xx,yy);return [q[0],q[1]-z]};
+ const A=P(x-w,y-d),B=P(x+w,y-d),C=P(x+w,y+d),D=P(x-w,y+d);
+ const At=P(x-w,y-d,h),Bt=P(x+w,y-d,h),Ct=P(x+w,y+d,h),Dt=P(x-w,y+d,h);
+ const R1=P(x,y-d,h+r),R2=P(x,y+d,h+r);
+ // sombra no chão
+ const mid=iso(x,y);g.fillStyle='#090e0b99';g.beginPath();g.ellipse(mid[0]+7*s,mid[1]+13*s,64*s,31*s,-.12,0,7);g.fill();
+ // paredes exteriores, com profundidade real
+ poly([D,C,Ct,Dt],kind?'#79664d':'#947b5c','#34291f');
+ poly([B,C,Ct,Bt],kind?'#5e503f':'#786047','#34291f');
+ poly([A,D,Dt,At],kind?'#78654b':'#8a7052','#34291f');
+ // base de fundação
+ poly([D,C,[Ct[0],Ct[1]+4*s],[Dt[0],Dt[1]+4*s]],'#b3a080','#51412f');
+ // telhado duas águas: duas superfícies largas, nunca um triângulo isolado
+ poly([At,Bt,R1,R1],kind?'#493b35':'#633d36','#251f1b');
+ poly([Dt,Ct,R2,R2],kind?'#382f2b':'#50312e','#251f1b');
+ poly([At,Dt,R2,R1],kind?'#60443b':'#75483e','#2b211d');
+ poly([Bt,Ct,R2,R1],kind?'#49352f':'#654039','#2b211d');
+ // cumeeira e beirais
+ g.strokeStyle='#241d19';g.lineWidth=4*s;g.beginPath();g.moveTo(R1[0],R1[1]);g.lineTo(R2[0],R2[1]);g.stroke();
+ g.strokeStyle='#a17b5c';g.lineWidth=2*s;g.beginPath();g.moveTo(At[0],At[1]);g.lineTo(Bt[0],Bt[1]);g.lineTo(Ct[0],Ct[1]);g.lineTo(Dt[0],Dt[1]);g.closePath();g.stroke();
+ // telhas em linhas para dar leitura de telhado, sem poluir
+ for(let k=1;k<5;k++){let u=k/5;g.strokeStyle='#b17b6655';g.lineWidth=1.2*s;g.beginPath();g.moveTo(At[0]+(R1[0]-At[0])*u,At[1]+(R1[1]-At[1])*u);g.lineTo(Bt[0]+(R1[0]-Bt[0])*u,Bt[1]+(R1[1]-Bt[1])*u);g.stroke();g.beginPath();g.moveTo(Dt[0]+(R2[0]-Dt[0])*u,Dt[1]+(R2[1]-Dt[1])*u);g.lineTo(Ct[0]+(R2[0]-Ct[0])*u,Ct[1]+(R2[1]-Ct[1])*u);g.stroke()}
+ // porta na parede voltada ao observador e janelas nas fachadas
+ const doorX=(D[0]+C[0])/2,doorY=(D[1]+C[1])/2;
+ g.fillStyle='#292019';g.beginPath();g.moveTo(doorX-7*s,doorY);g.lineTo(doorX+7*s,doorY);g.lineTo(doorX+7*s,doorY-21*s);g.lineTo(doorX-7*s,doorY-21*s);g.closePath();g.fill();
+ g.strokeStyle='#b18b61';g.lineWidth=2*s;g.stroke();
+ g.fillStyle='#d2b77d';g.beginPath();g.arc(doorX+3*s,doorY-10*s,1.8*s,0,7);g.fill();
+ const win=(xx,yy)=>{let q=P(xx,yy,h*.48);g.fillStyle='#253d42';g.fillRect(q[0]-7*s,q[1]-6*s,14*s,10*s);g.strokeStyle='#c6aa7e';g.lineWidth=2*s;g.strokeRect(q[0]-7*s,q[1]-6*s,14*s,10*s);g.beginPath();g.moveTo(q[0],q[1]-6*s);g.lineTo(q[0],q[1]+4*s);g.stroke()};
+ win(x-w*.52,y+d);win(x+w*.52,y-d);
+ // pequenos degraus na entrada
+ poly([[doorX-12*s,doorY+2*s],[doorX+12*s,doorY+2*s],[doorX+16*s,doorY+7*s],[doorX-8*s,doorY+7*s]],'#81715b','#3b3026');
+ drawGlow(doorX,doorY-14*s,35*s,.09);
 }
 function drawGlow(x,y,r,a){let q=g.createRadialGradient(x,y,1,x,y,r);q.addColorStop(0,'rgba(255,190,105,'+a+')');q.addColorStop(1,'rgba(255,170,80,0)');g.fillStyle=q;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
 function world(){g.fillStyle='#18291f';g.fillRect(0,0,W,H);for(let y=-6;y<13;y++)for(let x=-8;x<10;x++){let m=rnd((x+20)*91+y*13);tile(x*55,y*55,m>.8?'#314a34':m>.5?'#2a422f':'#263c2b')}
