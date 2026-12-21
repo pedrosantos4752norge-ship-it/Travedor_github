@@ -27,8 +27,6 @@ function house(x,y,s=1,kind=0){
  // base de fundação
  poly([D,C,[Ct[0],Ct[1]+4*s],[Dt[0],Dt[1]+4*s]],'#b3a080','#51412f');
  // telhado duas águas: duas superfícies largas, nunca um triângulo isolado
- poly([At,Bt,R1,R1],kind?'#493b35':'#633d36','#251f1b');
- poly([Dt,Ct,R2,R2],kind?'#382f2b':'#50312e','#251f1b');
  poly([At,Dt,R2,R1],kind?'#60443b':'#75483e','#2b211d');
  poly([Bt,Ct,R2,R1],kind?'#49352f':'#654039','#2b211d');
  // cumeeira e beirais
