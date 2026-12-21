@@ -6,7 +6,7 @@
 <script>
 (()=>{const c=document.querySelector('#world'),g=c.getContext('2d'),W=1200,H=760;let t=0,rain=true,night=true,keys={},touch={x:0,y:0},p={x:600,y:440},last=0;const hint=document.querySelector('#hint'),weather=document.querySelector('#weather');
 const rnd=(n)=>{let x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)};
-function iso(x,y,z=0){return [600+(x-y)*.72,320+(x+y)*.36-z]}
+function iso(x,y,z=0){const rx=x-p.x,ry=y-p.y;return [600+(rx-ry)*.78,320+(rx+ry)*.45-z]}
 function poly(points,fill,stroke){g.beginPath();points.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1.4;g.stroke()}}
 function diamond(x,y,rx,ry,fill){poly([[x,y-ry],[x+rx,y],[x,y+ry],[x-rx,y]],fill,'#17251e55')}
 function tile(x,y,col){let [a,b]=iso(x,y);diamond(a,b,43,22,col)}
